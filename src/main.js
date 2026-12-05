@@ -22,11 +22,11 @@ import Graphic from "@arcgis/core/Graphic.js";
 import Point from "@arcgis/core/geometry/Point.js";
 import Polyline from "@arcgis/core/geometry/Polyline.js";
 
-import { VENUE, SIDES, DATA } from "./config.js";
+import { VENUE, GUEST_COLOR, DATA } from "./config.js";
 import { VARIANT, buildPanel } from "./variants.js";
 import { canvasRim } from "./rim.js";
 import { SR, geo, kmTo, PLATE_R, PROJECTION } from "./projection.js";
-import { loadRsvps, loadWorld, loadJson, toOrigins } from "./data.js";
+import { loadGuests, loadWorld, loadJson, toOrigins } from "./data.js";
 import { ring, seaLayer, maskLayer, rimLayer, graticuleLayer, rippleLayer, landLayer, contourLayer, waveLayer,
   reliefLayer, currentsLayer, guestLayer, inkLayer, landLoLayer, bordersLoLayer, LAND_STYLE } from "./layers.js";
 
@@ -59,7 +59,6 @@ function fail(html, err) {
 }
 
 buildPanel($("design"));
-$("sideLegend").innerHTML = Object.values(SIDES).map(s => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join("");
 
 /* =========================================================================
    DATA (loaded at runtime from public/data, only what the chosen variant needs)
@@ -67,22 +66,22 @@ $("sideLegend").innerHTML = Object.values(SIDES).map(s => `<span><i style="backg
 const SEA = new Set(VARIANT.sea), LAND = VARIANT.land, ARRIVE = VARIANT.flows === "arrive", NATIVE = VARIANT.cim;
 // client-side rasters are projected through the projection engine, so load it up front (≈1 s, cached)
 const needContours = SEA.has("contours"), needDem = LAND !== "sage";
-let RSVPS, WORLD, CONTOURS, CURRENTS;
+let GUESTS, WORLD, CONTOURS, CURRENTS;
 try {
-  [RSVPS, WORLD, CONTOURS, CURRENTS] = await Promise.all([
-    loadRsvps(), loadWorld(),
+  [GUESTS, WORLD, CONTOURS, CURRENTS] = await Promise.all([
+    loadGuests(), loadWorld(),
     needContours ? loadJson(DATA.contours) : null,
     SEA.has("currents") ? loadJson(DATA.currents) : null,
   ]);
 } catch (e) {
   fail("<b>The guest list couldn't load.</b><br>Run <code>npm run dev</code> and open the local URL.", e);
 }
-const ORIGINS = toOrigins(RSVPS);
+const ORIGINS = toOrigins(GUESTS);
 
 /* =========================================================================
    LAYERS (bottom → top): sea, sea decoration, coastal lines, land, relief, mask, rim, flows, guests, venue
    ========================================================================= */
-// A guest from beyond the plate's edge (Darwin, 136°) starts on the rim, in the true direction of home: on an
+// A guest from beyond the plate's edge (Australia) starts on the rim, in the true direction of home: on an
 // azimuthal map every direction from the venue is true, so only the distance is cut short.
 const onPlate = (lon, lat) => {
   const p = geo(lon, lat), r = Math.hypot(p.x, p.y), max = PLATE_R * 0.975;
@@ -136,10 +135,10 @@ mapEl.background = { color: "#efe7da" };
 const lods = Array.from({ length: 24 }, (_, level) => { const scale = 600_000_000 / 2 ** (level / 2); return { level, scale, resolution: scale / (39.37 * 96) }; });
 mapEl.constraints = { rotationEnabled: false, snapToZoom: false, lods, minScale: 600_000_000, maxScale: 250_000 };
 mapEl.extent = { xmin: -PLATE_R, ymin: -PLATE_R, xmax: PLATE_R, ymax: PLATE_R, spatialReference: SR };
-// one highlight group per side, so a hovered city glows in its own side's colour
+// a hovered country glows in the guests' colour
 mapEl.highlights = [
   { name: "default", color: "#c2541f", haloOpacity: 0.9, fillOpacity: 0.15 },
-  ...Object.entries(SIDES).map(([k, s]) => ({ name: `side-${k}`, color: s.color, haloOpacity: 0.9, fillOpacity: 0.15 })),
+  { name: "guests", color: GUEST_COLOR, haloOpacity: 0.9, fillOpacity: 0.15 },
 ];
 mapEl.map = map;
 await mapEl.viewOnReady();
@@ -152,7 +151,7 @@ try {
   // a clean card: no "Zoom to" action bar, no collapse or paging controls
   Object.assign(mapEl.popupElement, { dockEnabled: true, dockOptions: { buttonEnabled: false, breakpoint: false, position: "bottom-right" },
     hideActionBar: true, hideCollapseButton: true, hideFeatureNavigation: true,
-    highlightEnabled: false });   // the card's city is highlighted by us, in its side's colour (see show())
+    highlightEnabled: false });   // the card's point is highlighted by us, in the guests' colour (see show())
 } catch (e) { console.warn("popup dock", e); }
 const HOME = { center: geo(VENUE.lon, VENUE.lat), scale: 14_000_000 };   // the intro ends on the orange: the venue in the middle, routes fanning out
 // the whole plate plus its rim (≈50 px), whatever the screen shape
@@ -181,7 +180,7 @@ const pt = ([x, y]) => new Point({ x, y, spatialReference: SR });
 
 const dotPath = Array.from({ length: 17 }, (_, i) => [Math.cos(i / 16 * 2 * Math.PI) * 5, Math.sin(i / 16 * 2 * Math.PI) * 5]);
 flows.forEach((f, i) => {
-  const col = SIDES[f.o.side].color;
+  const col = GUEST_COLOR;
   f.col = col;
   f.pts = curve(f.xy, V);
   f.w = 1.2 + Math.sqrt(f.o.guests) * 0.8;
@@ -310,7 +309,7 @@ function frame(now) {
 }
 
 /* =========================================================================
-   INTERACTION: hovering a city or its route highlights it, sends a traveller and shows the guest card;
+   INTERACTION: hovering a guest point or its route highlights it, sends a traveller and shows the guest card;
    a tap does the same on touch screens. Replay restarts the intro.
    ========================================================================= */
 let guestFeatures = null;   // origin features by fid, for opening the card from a route
@@ -328,7 +327,7 @@ function setHot(f) {
 }
 async function hitFlow(e) {
   const { results } = await view.hitTest(e, { include: [originL, flowL] });
-  // a city beats a route that happens to pass under the cursor
+  // a point beats a route that happens to pass under the cursor
   const r = results.find(x => x.graphic?.layer === originL) ?? results.find(x => x.graphic?.attributes?.fid != null);
   return r ? flows[r.graphic.attributes.fid] : null;
 }
@@ -346,7 +345,7 @@ async function show(f, viaHover) {
   shownFid = f.i; hoverPopup = viaHover;
   await mapEl.openPopup({ features: [g], location: g.geometry });
   clearHighlight();
-  hl = originLV?.highlight(g, { name: `side-${f.o.side}` }) ?? null;
+  hl = originLV?.highlight(g, { name: "guests" }) ?? null;
 }
 // One hit test at a time, but never drop the *last* position: where the cursor comes to rest is what counts.
 let hoverBusy = false, pendingMove = null;

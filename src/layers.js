@@ -12,7 +12,7 @@ import Graphic from "@arcgis/core/Graphic.js";
 import Polyline from "@arcgis/core/geometry/Polyline.js";
 import Polygon from "@arcgis/core/geometry/Polygon.js";
 import { SR, project, geo, PLATE_R } from "./projection.js";
-import { SIDES } from "./config.js";
+import { GUEST_COLOR } from "./config.js";
 
 export const ring = (r, n = 360) => Array.from({ length: n + 1 }, (_, i) => [Math.cos(i / n * 2 * Math.PI) * r, Math.sin(i / n * 2 * Math.PI) * r]);
 const fmt = n => Math.round(n).toLocaleString("en-GB").replace(/,/g, " ");
@@ -205,57 +205,45 @@ export function currentsLayer(cur, up = 3) {
 }
 
 /* ------------------------------------------------------------------ guest card (popup content) */
-// a little azulejo tile in the side's colour, for the card's header strip
+// a little azulejo tile in the guests' colour, for the card's header strip
 const tileSvg = col => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#fbf7f0"/><g fill="${col}"><ellipse cx="20" cy="11" rx="3.2" ry="6"/><ellipse cx="20" cy="29" rx="3.2" ry="6"/><ellipse cx="11" cy="20" rx="6" ry="3.2"/><ellipse cx="29" cy="20" rx="6" ry="3.2"/><circle r="6"/><circle cx="40" r="6"/><circle cy="40" r="6"/><circle cx="40" cy="40" r="6"/></g><circle cx="20" cy="20" r="2.6" fill="#fbf7f0"/></svg>`)}`;
-const MODE = { Plane: "by plane", Car: "by car", Train: "by train" };
-const DAYS = ["Thu", "Fri", "Sat", "Sun"];
 
 /** The popup renders inside the arcgis-popup shadow DOM, so the card carries its own inline styles. */
 export function guestCard(f) {
-  const s = SIDES[f.o.side], el = document.createElement("div");
-  const days = [...new Set(f.o.parties.map(p => p.arrival_day))].sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b));
-  const names = f.o.parties.map(p => esc(p.party_lead));
-  const chip = (txt, strong = false) => `<span style="display:inline-block;padding:3px 9px;border-radius:999px;font:500 11px/1.4 Inter,sans-serif;letter-spacing:.02em;${strong ? `background:${s.color};color:#fbf7f0` : `background:#f1e9dc;color:#4a3b2f`}">${txt}</span>`;
+  const col = GUEST_COLOR, el = document.createElement("div");
   el.innerHTML = `
   <div style="font-family:Inter,sans-serif;color:#4a3b2f;margin:-2px 0 2px">
-    <div style="height:12px;border-radius:3px;background:url('${tileSvg(s.color)}') 0 0/12px 12px;opacity:.85"></div>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;font:600 9px/1 Inter,sans-serif;letter-spacing:.24em;text-transform:uppercase">
-      <span style="color:${s.color}">${esc(s.label)}</span><span style="color:#7f8f5f">${esc(f.o.country)}</span></div>
+    <div style="height:12px;border-radius:3px;background:url('${tileSvg(col)}') 0 0/12px 12px;opacity:.85"></div>
+    ${f.o.city ? `<div style="margin-top:10px;font:600 9px/1 Inter,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:#7f8f5f">${esc(f.o.country)}</div>` : ""}
     <div style="display:flex;align-items:baseline;gap:8px;margin:8px 0 2px">
       <span style="font:400 44px/0.9 'Instrument Serif',serif;color:#c2541f">${fmt(f.km)}</span>
       <span style="font:400 15px/1.1 'Instrument Serif',serif;font-style:italic;color:#6b5a4b">km to the Algarve</span></div>
-    <div style="display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 8px">
-      ${chip(`${f.o.guests} guest${f.o.guests > 1 ? "s" : ""}`, true)}
-      ${Object.entries(f.o.modes).map(([m, n]) => chip(`${n} ${MODE[m] || esc(m)}`)).join("")}
-      ${days.length ? chip(`arriving ${days.map(esc).join(" · ")}`) : ""}</div>
-    <div style="font:400 12px/1.55 Inter,sans-serif;color:#6b5a4b">${names.slice(0, 4).join(", ")}${names.length > 4 ? ` <i>+ ${names.length - 4} more</i>` : ""}</div>
-    ${f.o.note ? `<div style="margin-top:10px;padding:2px 0 2px 12px;border-left:2px solid ${s.color};font:italic 400 19px/1.25 'Instrument Serif',serif;color:#1e4bb8">“${esc(f.o.note)}”</div>` : ""}
+    <div style="margin:10px 0 4px"><span style="display:inline-block;padding:3px 9px;border-radius:999px;font:500 11px/1.4 Inter,sans-serif;letter-spacing:.02em;background:${col};color:#fbf7f0">${f.o.guests} guest${f.o.guests > 1 ? "s" : ""}</span></div>
   </div>`;
   return el;
 }
 
 /* ------------------------------------------------------------------ guests */
-/* One feature per city & side. Renderer, size variable, labels, popup and legend all come from the layer. */
+/* One feature per place: a city, or a whole country with few guests (anonymous). Renderer, size variable, labels, popup and legend all come from the layer. */
 export function guestLayer(flows) {
   return clientLayer({
     title: "Our guests", geometryType: "point", legendEnabled: true, popupEnabled: true, outFields: ["*"],
-    fields: fields(["fid", "integer"], ["city", "string"], ["country", "string"], ["side", "string"], ["guests", "integer"], ["km", "double"]),
+    fields: fields(["fid", "integer"], ["place", "string"], ["country", "string"], ["guests", "integer"], ["km", "double"]),
     source: flows.map(f => new Graphic({ geometry: f.xy,
-      attributes: { oid: f.i + 1, fid: f.i, city: f.o.city, country: f.o.country, side: f.o.side, guests: f.o.guests, km: Math.round(f.km) } })),
+      attributes: { oid: f.i + 1, fid: f.i, place: f.o.place, country: f.o.country, guests: f.o.guests, km: Math.round(f.km) } })),
     renderer: {
-      type: "unique-value", field: "side",
-      uniqueValueInfos: Object.entries(SIDES).map(([k, s]) => ({ value: k, label: s.label,
-        symbol: { type: "simple-marker", color: "#fbf7f0", outline: { color: s.color, width: 1.6 } } })),
+      type: "simple", label: "Guests' home country",
+      symbol: { type: "simple-marker", color: "#fbf7f0", outline: { color: GUEST_COLOR, width: 1.6 } },
       visualVariables: [{ type: "size", field: "guests", legendOptions: { title: "Guests" },
-        stops: [{ value: 2, size: 7, label: "2" }, { value: 10, size: 13, label: "10" }, { value: 25, size: 20, label: "25+" }] }],
+        stops: [{ value: 1, size: 7, label: "1" }, { value: 10, size: 13, label: "10" }, { value: 25, size: 20, label: "25+" }] }],
     },
     labelingInfo: [{
-      labelExpressionInfo: { expression: "Upper($feature.city)" },
+      labelExpressionInfo: { expression: "Upper($feature.place)" },
       labelPlacement: "above-center",
       symbol: { type: "text", color: "#4a3b2f", haloColor: [251, 247, 240, 0.9], haloSize: 1.2, font: { family: "Avenir Next LT Pro", size: 8, weight: "bold" } },
     }],
     popupTemplate: {
-      title: "{city}",
+      title: "{place}",
       outFields: ["*"],
       overwriteActions: true, actions: [],
       content: ({ graphic }) => guestCard(flows[graphic.attributes.fid]),

@@ -23,12 +23,13 @@ export function parseCsv(text) {
   return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
 }
 
-const NUMERIC = ["party_size", "lon", "lat"];
+const NUMERIC = ["guests", "lon", "lat"];
 
-/** One row per party: rsvp_id, party_lead, party_size, side, relation, city, country, lon, lat, transport, arrival_day, note */
-export async function loadRsvps(url = DATA.rsvps) {
+/** Anonymous: one row per place (country, city, guests, lon, lat). City is optional: countries with only a few guests
+    are one point (the capital), countries many guests come from are split into their cities. */
+export async function loadGuests(url = DATA.guests) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`RSVPs: ${res.status} ${url}`);
+  if (!res.ok) throw new Error(`Guests: ${res.status} ${url}`);
   return parseCsv(await res.text()).map(r => {
     for (const k of NUMERIC) r[k] = Number(r[k]);
     return r;
@@ -44,14 +45,12 @@ export async function loadJson(url) {
 /** Natural Earth 1:50m countries (flat lon/lat rings), ocean wave points, graticule. Built by scripts/world.py */
 export const loadWorld = (url = DATA.world) => loadJson(url);
 
-/** Aggregate parties to one origin per city & side */
-export function toOrigins(rsvps) {
-  return Object.values(rsvps.reduce((acc, r) => {
-    const k = r.city + "|" + r.side;
-    const o = acc[k] ??= { city: r.city, country: r.country, lon: r.lon, lat: r.lat, side: r.side, guests: 0, parties: [], modes: {}, note: "" };
-    o.guests += r.party_size; o.parties.push(r);
-    o.modes[r.transport] = (o.modes[r.transport] || 0) + r.party_size;
-    if (!o.note && r.note) o.note = r.note;
+/** One origin per place (rows of the same city, or of a country without cities, are summed) */
+export function toOrigins(rows) {
+  return Object.values(rows.reduce((acc, r) => {
+    const place = r.city || r.country;
+    const o = acc[`${r.country}|${place}`] ??= { country: r.country, city: r.city, place, lon: r.lon, lat: r.lat, guests: 0 };
+    o.guests += r.guests;
     return acc;
   }, {}));
 }

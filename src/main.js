@@ -10,11 +10,6 @@ import "@arcgis/map-components/components/arcgis-home";
 import "@arcgis/map-components/components/arcgis-fullscreen";
 import "@arcgis/map-components/components/arcgis-expand";
 import "@arcgis/map-components/components/arcgis-legend";
-import "@esri/calcite-components/components/calcite-button";
-import "@esri/calcite-components/components/calcite-segmented-control";
-import "@esri/calcite-components/components/calcite-segmented-control-item";
-import "@esri/calcite-components/components/calcite-chip";
-import "@esri/calcite-components/components/calcite-chip-group";
 
 import Map from "@arcgis/core/Map.js";
 import * as reactiveUtils from "@arcgis/core/core/reactiveUtils.js";
@@ -24,7 +19,7 @@ import Point from "@arcgis/core/geometry/Point.js";
 import Polyline from "@arcgis/core/geometry/Polyline.js";
 
 import { VENUE, GUEST_COLOR, DATA } from "./config.js";
-import { VARIANT, buildPanel } from "./variants.js";
+import { VARIANT } from "./variants.js";
 import { canvasRim } from "./rim.js";
 import { SR, geo, kmTo, PLATE_R, PROJECTION } from "./projection.js";
 import { loadGuests, loadWorld, loadJson, toOrigins } from "./data.js";
@@ -59,7 +54,6 @@ function fail(html, err) {
   throw err;
 }
 
-buildPanel($("design"));
 // full screen takes the whole page, so the stats (outside the map) stay in view
 $("fullscreen").element = document.body;
 

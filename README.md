@@ -10,8 +10,8 @@ npm run build     # static site in dist/ (relative paths, host anywhere)
 ```
 
 ## Design variants
-The palette button (top right) opens a Design panel; each choice is stored in the URL hash, so looks can be
-shared and compared, e.g. `#proj=aeqd&sea=contours+currents&land=relief&rim=tiles&flows=arrive`.
+Looks are chosen in the URL hash, so they can be shared and compared (the Design panel that edits it lives on the
+`design-variants` branch), e.g. `#proj=aeqd&sea=contours+currents&land=relief&rim=tiles&flows=arrive`.
 
 | axis | options |
 |---|---|
@@ -28,7 +28,7 @@ Hovering a guest point or its route highlights it, sends a traveller and opens t
 
 ## Layout
 - `index.html`: page shell (loader, controls, stats) with slotted map components
-- `src/variants.js`: design variants (URL hash) and the Design panel
+- `src/variants.js`: design variants (URL hash)
 - `src/config.js`: venue, guest colour, palette, data URLs
 - `src/projection.js`: venue-centred Lambert azimuthal equal-area (custom WKT) + `laea()`, `kmTo()`
 - `src/data.js`: runtime loading of `public/data/guests.csv` (anonymous: country, optional city, guests, lon, lat) and `public/data/world.json`

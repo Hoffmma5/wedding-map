@@ -1,6 +1,7 @@
 /* Design variants, chosen in the URL hash, e.g.
      #proj=aeqd&sea=contours+currents&land=relief&rim=tiles&flows=arrive
-   Every axis is independent, so looks can be mixed and matched. The "Design" panel edits the hash and reloads. */
+   Every axis is independent, so looks can be mixed and matched. Without a hash the map uses DEFAULT.
+   (The "Design" panel that edits the hash lives on the design-variants branch.) */
 
 export const AXES = {
   proj:  { label: "Projection", options: { laea: "Equal-area", aeqd: "Equidistant" } },
@@ -30,32 +31,3 @@ function parse() {
 }
 
 export const VARIANT = parse();
-
-export function hashFor(v) {
-  const parts = Object.keys(AXES).map(k => `${k}=${Array.isArray(v[k]) ? (v[k].join("+") || "none") : v[k]}`);
-  if (v.cim) parts.push("cim");
-  return "#" + parts.join("&");
-}
-
-/** Builds the Calcite controls of the Design panel; changing anything reloads with the new hash. */
-export function buildPanel(el) {
-  const go = v => { location.hash = hashFor(v); location.reload(); };
-  const rows = Object.entries(AXES).map(([k, ax]) => {
-    const items = Object.entries(ax.options).map(([val, label]) => {
-      const on = ax.multi ? VARIANT[k].includes(val) : VARIANT[k] === val;
-      return ax.multi
-        ? `<calcite-chip value="${val}" ${on ? "selected" : ""} scale="s">${label}</calcite-chip>`
-        : `<calcite-segmented-control-item value="${val}" ${on ? "checked" : ""}>${label}</calcite-segmented-control-item>`;
-    }).join("");
-    return `<div class="axis"><div class="caps">${ax.label}</div>${ax.multi
-      ? `<calcite-chip-group data-axis="${k}" selection-mode="multiple" label="${ax.label}">${items}</calcite-chip-group>`
-      : `<calcite-segmented-control data-axis="${k}" scale="s" width="full">${items}</calcite-segmented-control>`}</div>`;
-  }).join("");
-  el.innerHTML = `${rows}<div class="presets">
-      <calcite-button id="pOriginal" appearance="outline" scale="s">Original</calcite-button>
-      <calcite-button id="pDefault" scale="s">Default</calcite-button></div>`;
-  el.querySelectorAll("calcite-segmented-control").forEach(c => c.addEventListener("calciteSegmentedControlChange", () => go({ ...VARIANT, [c.dataset.axis]: c.value })));
-  el.querySelectorAll("calcite-chip-group").forEach(c => c.addEventListener("calciteChipGroupSelect", () => go({ ...VARIANT, [c.dataset.axis]: c.selectedItems.map(i => i.value) })));
-  el.querySelector("#pOriginal").addEventListener("click", () => go({ ...ORIGINAL, cim: VARIANT.cim }));
-  el.querySelector("#pDefault").addEventListener("click", () => go({ ...DEFAULT, cim: VARIANT.cim }));
-}

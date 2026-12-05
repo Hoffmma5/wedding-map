@@ -7,6 +7,7 @@ import "./style.css";
 import "@arcgis/map-components/components/arcgis-map";
 import "@arcgis/map-components/components/arcgis-zoom";
 import "@arcgis/map-components/components/arcgis-home";
+import "@arcgis/map-components/components/arcgis-fullscreen";
 import "@arcgis/map-components/components/arcgis-expand";
 import "@arcgis/map-components/components/arcgis-legend";
 import "@esri/calcite-components/components/calcite-button";
@@ -59,6 +60,8 @@ function fail(html, err) {
 }
 
 buildPanel($("design"));
+// full screen takes the whole page, so the stats (outside the map) stay in view
+$("fullscreen").element = document.body;
 
 /* =========================================================================
    DATA (loaded at runtime from public/data, only what the chosen variant needs)
